@@ -1,0 +1,17 @@
+<?php
+/**
+ * Copy to config.local.php and set your DB credentials and RPC URL.
+ * Do not commit config.local.php (it is in .gitignore).
+ *
+ * Testing: set TILE_COOLDOWN_HOURS => 0 to mark multiple tiles without waiting.
+ * Devnet: set SOLANA_RPC_URL to https://api.devnet.solana.com and use Phantom on Devnet.
+ */
+return [
+    'DB_HOST'         => 'localhost',
+    'DB_NAME'         => 'booknoy',
+    'DB_USER'         => 'your_db_user',
+    'DB_PASS'         => 'your_db_password',
+    'SOLANA_RPC_URL'  => 'https://api.mainnet-beta.solana.com',
+    // 'SOLANA_RPC_URL'  => 'https://api.devnet.solana.com',  // use for testing with Phantom Devnet
+    // 'TILE_COOLDOWN_HOURS' => 0,  // uncomment to test tiles without 24h wait
+];

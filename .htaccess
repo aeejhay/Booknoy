@@ -1,0 +1,12 @@
+# BookNoy – Apache (optional)
+# If your app lives in a subfolder (e.g. /booknoy/), no rewrite needed.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  # Optional: redirect to HTTPS in production
+  # RewriteCond %{HTTPS} off
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# Prevent directory listing
+Options -Indexes
