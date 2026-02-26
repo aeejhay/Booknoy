@@ -44,7 +44,7 @@ $_SESSION['user_id'] = (int) $user['id'];
 $_SESSION['wallet_address'] = $user['wallet_address'];
 
 $challenge = null;
-$stmt = $pdo->prepare('SELECT id, track, usd_goal, savings_address, status FROM challenges WHERE user_id = ? AND status = ? ORDER BY id DESC LIMIT 1');
+$stmt = $pdo->prepare('SELECT id, track, usd_goal, savings_address, realism_mode, status FROM challenges WHERE user_id = ? AND status = ? ORDER BY id DESC LIMIT 1');
 $stmt->execute([$user['id'], 'active']);
 $challenge = $stmt->fetch();
 
@@ -55,6 +55,7 @@ echo json_encode([
         'track' => (int) $challenge['track'],
         'usd_goal' => (int) $challenge['usd_goal'],
         'savings_address' => $challenge['savings_address'],
+        'realism_mode' => (int) ($challenge['realism_mode'] ?? 0),
         'status' => $challenge['status'],
     ] : null,
 ]);

@@ -323,3 +323,162 @@
   border: 3px solid var(--bn-wood-mid);
   box-shadow: 0 25px 50px -12px rgba(5, 53, 26, 0.4);
 }
+
+/* Verified badge in Wooden Box header */
+.bn-verified-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: rgba(141, 235, 59, 0.18);
+  border: 1px solid rgba(141, 235, 59, 0.45);
+  color: #E9FFE0;
+}
+.bn-verified-badge::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  background: radial-gradient(circle at 30% 30%, rgba(246, 211, 74, 0.9), rgba(47, 191, 74, 0.9));
+  clip-path: polygon(50% 0%, 88% 12%, 100% 44%, 82% 88%, 50% 100%, 18% 88%, 0% 44%, 12% 12%);
+  box-shadow: 0 0 10px rgba(141, 235, 59, 0.25);
+}
+
+/* Switch (toggle) */
+.bn-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  user-select: none;
+}
+.bn-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.bn-switch-track {
+  width: 48px;
+  height: 28px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.12);
+  border: 2px solid rgba(11, 91, 43, 0.35);
+  transition: background 0.2s, border-color 0.2s;
+  position: relative;
+}
+.bn-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: var(--bn-card);
+  border: 2px solid rgba(11, 91, 43, 0.35);
+  transition: transform 0.2s, background 0.2s;
+  box-shadow: 0 2px 8px rgba(11, 91, 43, 0.15);
+}
+.bn-switch input:checked + .bn-switch-track {
+  background: rgba(47, 191, 74, 0.22);
+  border-color: rgba(141, 235, 59, 0.65);
+}
+.bn-switch input:checked + .bn-switch-track::after {
+  transform: translate(20px, -50%);
+  background: rgba(246, 211, 74, 0.95);
+  border-color: rgba(11, 91, 43, 0.6);
+}
+.bn-switch input:focus-visible + .bn-switch-track {
+  box-shadow: 0 0 0 3px rgba(141, 235, 59, 0.45);
+}
+.bn-switch input:disabled + .bn-switch-track {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Stepper */
+.bn-stepper {
+  display: grid;
+  gap: 0.4rem;
+}
+.bn-step {
+  position: relative;
+  padding-left: 1.4rem;
+  color: rgba(15, 23, 42, 0.85);
+}
+.bn-step::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.25rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.18);
+  border: 2px solid rgba(11, 91, 43, 0.25);
+}
+.bn-step.active::before {
+  background: rgba(141, 235, 59, 0.95);
+  border-color: rgba(11, 91, 43, 0.65);
+  box-shadow: 0 0 0 3px rgba(141, 235, 59, 0.25);
+}
+.bn-step.done {
+  opacity: 0.7;
+}
+.bn-step.done::before {
+  background: rgba(47, 191, 74, 0.9);
+  border-color: rgba(11, 91, 43, 0.65);
+}
+
+/* Tile CTA + verified pill */
+.bn-tile-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  border: 1px solid rgba(11, 91, 43, 0.35);
+  background: rgba(246, 211, 74, 0.25);
+  color: var(--bn-forest);
+}
+.bn-tile-verified-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.4rem;
+  border-radius: 9999px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  background: rgba(141, 235, 59, 0.22);
+  border: 1px solid rgba(141, 235, 59, 0.55);
+  color: var(--bn-forest);
+}
+.bn-tile-verified-pill::before {
+  content: '';
+  width: 12px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #14F195 0%, #9945FF 100%);
+  box-shadow: 0 0 10px rgba(153, 69, 255, 0.18);
+}
+
+/* Verified completion flip */
+@keyframes bn-tile-flip {
+  0% { transform: perspective(900px) rotateY(0deg); }
+  45% { transform: perspective(900px) rotateY(18deg) scale(1.02); }
+  100% { transform: perspective(900px) rotateY(0deg); }
+}
+.bn-tile-flip {
+  animation: bn-tile-flip 0.35s ease;
+}

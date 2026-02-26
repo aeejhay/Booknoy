@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `challenges` (
   `track` INT UNSIGNED NOT NULL COMMENT '25, 50, or 100 (learning track)',
   `usd_goal` INT UNSIGNED NOT NULL COMMENT '1500, 3000, or 5000',
   `savings_address` VARCHAR(64) NOT NULL,
+  `realism_mode` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Finance Realism Mode: require verified on-chain transfer',
   `status` ENUM('active','completed') NOT NULL DEFAULT 'active',
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

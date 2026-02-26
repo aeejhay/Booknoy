@@ -52,7 +52,7 @@ if ($tileId <= 0) {
     exit;
 }
 
-$stmt = $pdo->prepare('SELECT t.id, t.usd_value, t.is_completed, t.challenge_id, c.savings_address, c.user_id FROM tiles t JOIN challenges c ON c.id = t.challenge_id WHERE t.id = ? AND c.user_id = ?');
+$stmt = $pdo->prepare('SELECT t.id, t.usd_value, t.is_completed, t.challenge_id, c.savings_address, c.realism_mode, c.user_id FROM tiles t JOIN challenges c ON c.id = t.challenge_id WHERE t.id = ? AND c.user_id = ?');
 $stmt->execute([$tileId, $userId]);
 $tile = $stmt->fetch();
 
@@ -72,6 +72,11 @@ $usdValue = (int) $tile['usd_value'];
 $nowUtc = gmdate('Y-m-d H:i:s');
 
 if ($markCompleteOnly) {
+    if ((int) ($tile['realism_mode'] ?? 0) === 1) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Verified Mode is ON. Use Save (Verify) to complete this tile with an on-chain transfer.']);
+        exit;
+    }
     $cooldownHours = (float) ($config['TILE_COOLDOWN_HOURS'] ?? 24);
     if ($cooldownHours > 0) {
         $challengeId = (int) $tile['challenge_id'];

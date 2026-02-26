@@ -10,7 +10,16 @@ const API = (() => {
   const path = (window.location.pathname || '').replace(/\/[^/]*$/, '');
   return path ? path + '/api' : '/api';
 })();
-const EXPLORER = 'https://explorer.solana.com/tx/';
+const EXPLORER = (() => {
+  if (typeof window === 'undefined') return 'https://explorer.solana.com/tx/';
+  const base = window.BOOKNOY_EXPLORER || 'https://explorer.solana.com/tx/';
+  return (base.endsWith('/') ? base : base + '/');
+})();
+
+function explorerTxUrl(signature) {
+  if (!signature) return '';
+  return EXPLORER + signature;
+}
 
 // RPC: use same-origin proxy to avoid CORS (browser "Failed to fetch" when calling Solana RPC directly)
 const RPC_URL = (() => {
@@ -274,11 +283,22 @@ export async function initDashboard() {
   const boxChestImg = document.getElementById('box-chest-img');
   const tilesMicrocopy = document.getElementById('tiles-microcopy');
   const tilesTooltip = document.getElementById('tiles-tooltip');
+  const realismToggle = document.getElementById('realism-toggle');
+  const realismBadge = document.getElementById('realism-verified-badge');
+  const verifyStepper = document.getElementById('verify-stepper');
+  const verifyStepperTitle = document.getElementById('verify-stepper-title');
+  const verifySuccess = document.getElementById('verify-success');
+  const verifySuccessLink = document.getElementById('verify-success-link');
+  const modalErrorBanner = document.getElementById('modal-price-error');
+  const modalErrorText = document.getElementById('modal-error-text');
+  const modalTryAgain = document.getElementById('modal-try-again');
+  const modalBuySol = document.getElementById('modal-buy-sol-in-modal');
 
   let state = null;
   let solPrice = null;
   let currentFilter = 'all';
   let recommendedTileId = null;
+  let lastFailedTileId = null;
 
   if (walletMenuBtn && walletMenu) {
     const toggleMenu = (e) => {
@@ -312,7 +332,94 @@ export async function initDashboard() {
       window.location.href = 'onboarding.php';
       return;
     }
+    syncRealismModeUI();
     return state;
+  }
+
+  function isVerifiedMode() {
+    return (state?.challenge?.realism_mode ?? 0) === 1;
+  }
+
+  function syncRealismModeUI() {
+    const enabled = isVerifiedMode();
+    if (realismToggle) {
+      realismToggle.checked = enabled;
+      realismToggle.disabled = getBoxState().state === 'tx_pending';
+    }
+    if (realismBadge) {
+      realismBadge.classList.toggle('hidden', !enabled);
+    }
+    if (tilesMicrocopy) {
+      tilesMicrocopy.classList.remove('hidden');
+      tilesMicrocopy.textContent = enabled
+        ? 'Verified Mode is ON. Tap a tile to send SOL to your Savings Address. Tile completes only after on-chain confirmation.'
+        : 'Buy SOL in Phantom (your connected wallet). Tap a tile to mark it complete. One tile per day.';
+    }
+    if (tilesTooltip) {
+      tilesTooltip.classList.remove('hidden');
+      tilesTooltip.setAttribute(
+        'title',
+        enabled
+          ? 'Verified Mode: this will create a real on-chain SOL transfer to your Savings Address.'
+          : 'Your connected wallet is your only address. Mark a tile when you\'ve bought that amount in Phantom.'
+      );
+    }
+  }
+
+  function hideVerifiedUI() {
+    if (verifyStepper) verifyStepper.classList.add('hidden');
+    if (verifySuccess) verifySuccess.classList.add('hidden');
+  }
+
+  function setStepperStep(n) {
+    for (let i = 1; i <= 4; i++) {
+      const el = document.getElementById('step-' + i);
+      if (!el) continue;
+      el.classList.toggle('active', i === n);
+      el.classList.toggle('done', i < n);
+    }
+  }
+
+  function showError(message, { showBuySol = false } = {}) {
+    if (!modalErrorBanner || !modalErrorText) return;
+    modalErrorText.textContent = message || 'Something went wrong. Try again.';
+    modalErrorBanner.classList.remove('hidden');
+    if (modalBuySol) modalBuySol.classList.toggle('hidden', !showBuySol);
+  }
+
+  function hideError() {
+    if (!modalErrorBanner) return;
+    modalErrorBanner.classList.add('hidden');
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  let _web3 = null;
+  async function getWeb3() {
+    if (typeof window !== 'undefined' && window.solanaWeb3) return window.solanaWeb3;
+    if (_web3) return _web3;
+    _web3 = await import('https://esm.sh/@solana/web3.js@1.95.2?bundle');
+    return _web3;
+  }
+
+  async function rpc(method, params) {
+    const res = await fetch(RPC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) {
+      throw new Error(data?.error?.message || 'RPC error');
+    }
+    return data.result;
+  }
+
+  async function getLatestBlockhash() {
+    const result = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+    return result?.value || result;
   }
 
   /** Level rank titles (1–12) for the BookNoy card. */
@@ -429,7 +536,7 @@ export async function initDashboard() {
               : '—';
             const sigShort = item.signature ? item.signature.slice(0, 8) + '…' + item.signature.slice(-8) : '—';
             const txLink = item.signature
-              ? `<a href="${EXPLORER}${item.signature}" target="_blank" rel="noopener" class="bn-link text-xs">View</a>`
+              ? `<a href="${explorerTxUrl(item.signature)}" target="_blank" rel="noopener" class="bn-link text-xs">View</a>`
               : '';
             return `<li class="bn-receipt-row">
                 <span class="font-mono text-xs">${dateStr} · ${sigShort}</span>
@@ -440,9 +547,18 @@ export async function initDashboard() {
             const dateStr = item.created_at_utc
               ? new Date(item.created_at_utc).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
               : '—';
-            const label = item.type === 'mark_complete' ? `Marked $${item.usd_value} complete` : `Unmarked $${item.usd_value}`;
+            const isVerified = !!item.tx_signature;
+            const solTxt = item.sol_amount != null ? `${Number(item.sol_amount).toFixed(4)} SOL` : '';
+            const sigShort = item.tx_signature ? item.tx_signature.slice(0, 8) + '…' + item.tx_signature.slice(-8) : '';
+            const txLink = item.tx_signature
+              ? `<a href="${explorerTxUrl(item.tx_signature)}" target="_blank" rel="noopener" class="bn-link text-xs">View</a>`
+              : '';
+            const label = item.type === 'mark_complete'
+              ? (isVerified ? `Verified save $${item.usd_value}${solTxt ? ` · ${solTxt}` : ''}` : `Marked $${item.usd_value} complete`)
+              : `Unmarked $${item.usd_value}`;
             return `<li class="bn-receipt-row">
-                <span class="text-xs">${dateStr} · ${label}</span>
+                <span class="text-xs">${dateStr} · ${label}${sigShort ? ` · <span class="font-mono">${sigShort}</span>` : ''}</span>
+                ${txLink}
               </li>`;
           }
           return '';
@@ -505,11 +621,15 @@ export async function initDashboard() {
       btn.dataset.tileId = tile.id;
       btn.dataset.usdValue = tile.usd_value;
       btn.disabled = isDone || getBoxState().state === 'tx_pending';
+      const cta = isVerifiedMode() ? 'Save (Verify)' : 'Mark Complete';
+      const stamp = tile.is_verified ? '✓ Verified' : '✓ Saved';
       btn.innerHTML = `
         <span class="bn-tile-content">
           <span class="block text-2xl font-bold text-brand-forest">$${tile.usd_value}</span>
           <span class="block text-xs text-ui-ink/70 mt-1" title="Est. SOL equivalent (for display).">est. ${approxSol} SOL</span>
-          <span class="bn-tile-saved-stamp bn-stamp-pop">✓ Saved</span>
+          ${!isDone ? `<span class="bn-tile-cta">${cta}</span>` : ''}
+          <span class="bn-tile-saved-stamp bn-stamp-pop">${stamp}</span>
+          ${tile.is_verified ? `<span class="bn-tile-verified-pill" title="Verified on-chain">Verified</span>` : ''}
         </span>
       `;
       if (!isDone) {
@@ -518,15 +638,7 @@ export async function initDashboard() {
       btn.setAttribute('aria-label', isDone ? `$${tile.usd_value} saved` : `Save SOL for $${tile.usd_value} (est. ${approxSol} SOL)`);
       tilesGrid.appendChild(btn);
     });
-
-    if (tilesMicrocopy) {
-      tilesMicrocopy.classList.remove('hidden');
-      tilesMicrocopy.textContent = 'Buy SOL in Phantom (your connected wallet). Tap a tile to mark it complete. One tile per day.';
-    }
-    if (tilesTooltip) {
-      tilesTooltip.classList.remove('hidden');
-      tilesTooltip.setAttribute('title', 'Your connected wallet is your only address. Mark a tile when you\'ve bought that amount in Phantom.');
-    }
+    syncRealismModeUI();
   }
 
   function handleTileClick(tile, cardEl) {
@@ -534,13 +646,20 @@ export async function initDashboard() {
     if (s === 'tx_pending' || s === 'opening_box') return;
     if (!state?.challenge) return;
     const price = solPrice ?? null;
-    markTileComplete(tile, cardEl, price);
+    hideError();
+    hideVerifiedUI();
+    if (isVerifiedMode()) {
+      saveVerified(tile, cardEl, price);
+    } else {
+      markTileComplete(tile, cardEl, price);
+    }
   }
 
   /** Mark tile complete (no transfer). User buys SOL in Phantom; they tap a tile here to record it. */
   async function markTileComplete(tile, cardEl, currentSolPrice) {
     if (!tile || !cardEl) return;
     setBoxState('tx_pending', tile.id);
+    lastFailedTileId = tile.id;
     cardEl.classList.add('bn-tile-loading');
     cardEl.disabled = true;
     tilesGrid.querySelectorAll('.bn-tile-box').forEach((el) => {
@@ -581,16 +700,142 @@ export async function initDashboard() {
       cardEl.classList.add('bn-tile-shake');
       setTimeout(() => cardEl.classList.remove('bn-tile-shake'), 500);
       showPriceError(false);
-      const banner = document.getElementById('modal-price-error');
-      if (banner) {
-        banner.textContent = msg;
-        banner.classList.remove('hidden');
-        banner.classList.add('bg-red-100', 'border-red-300', 'text-red-800');
-      }
+      showError(msg);
       tilesGrid.querySelectorAll('.bn-tile-box').forEach((el) => {
         el.disabled = el.classList.contains('bn-tile-done');
       });
       setBoxState('ready');
+    }
+  }
+
+  /** Verified Mode: Create real SOL transfer (Phantom) then verify on backend. */
+  async function saveVerified(tile, cardEl, currentSolPrice) {
+    if (!tile || !cardEl) return;
+    if (!state?.challenge?.savings_address) {
+      showError('Missing Savings Address on this challenge.');
+      return;
+    }
+    setBoxState('tx_pending', tile.id);
+    lastFailedTileId = tile.id;
+    if (realismToggle) realismToggle.disabled = true;
+    cardEl.classList.add('bn-tile-loading');
+    cardEl.disabled = true;
+    tilesGrid.querySelectorAll('.bn-tile-box').forEach((el) => {
+      if (el !== cardEl) el.disabled = true;
+    });
+
+    hideError();
+    if (verifySuccess) verifySuccess.classList.add('hidden');
+    if (verifyStepper) verifyStepper.classList.remove('hidden');
+    if (verifyStepperTitle) verifyStepperTitle.textContent = 'Saving (Verified)…';
+    setStepperStep(1);
+
+    try {
+      const phantom = getPhantom();
+      const usdValue = tile.usd_value;
+      const price = currentSolPrice ?? (await getSolPrice());
+      const sol = usdValue / price;
+      const lamports = Math.floor(sol * 1e9);
+      if (!Number.isFinite(lamports) || lamports <= 0) {
+        throw new Error('Amount too small. Refresh price and try again.');
+      }
+
+      // Pre-check balance (rough): lamports + fee buffer
+      const walletSol = await fetchWalletBalanceSol(state.wallet_address);
+      const feeBufferLamports = 10_000;
+      if (walletSol != null && walletSol * 1e9 < lamports + feeBufferLamports) {
+        throw new Error('Insufficient SOL for this tile (plus network fees).');
+      }
+
+      const { Transaction, SystemProgram, PublicKey } = await getWeb3();
+      const fromPubkey = phantom.publicKey;
+      if (!fromPubkey) {
+        await phantom.connect();
+      }
+
+      setStepperStep(1);
+      const bh = await getLatestBlockhash();
+      const blockhash = bh?.blockhash || bh?.blockhash?.blockhash;
+      if (!blockhash) throw new Error('Could not fetch latest blockhash. Try again.');
+
+      const tx = new Transaction();
+      tx.feePayer = phantom.publicKey;
+      tx.recentBlockhash = blockhash;
+      tx.add(
+        SystemProgram.transfer({
+          fromPubkey: phantom.publicKey,
+          toPubkey: new PublicKey(state.challenge.savings_address),
+          lamports,
+        })
+      );
+
+      setStepperStep(2);
+      const resp = await phantom.signAndSendTransaction(tx);
+      const signature = resp?.signature || resp;
+      if (!signature || typeof signature !== 'string') {
+        throw new Error('No transaction signature returned from Phantom.');
+      }
+
+      setStepperStep(3);
+      let verifyRes = null;
+      const attempts = 8;
+      for (let i = 0; i < attempts; i++) {
+        try {
+          verifyRes = await api('/verify_and_complete_tile.php', {
+            method: 'POST',
+            body: JSON.stringify({
+              tile_id: tile.id,
+              wallet_address: state.wallet_address,
+              tx_signature: signature,
+              lamports_expected: lamports,
+              sol_usd_price_at_time: price,
+              usd_value: usdValue,
+            }),
+          });
+          break;
+        } catch (e) {
+          const msg = (e.message || '').toLowerCase();
+          const retryable = msg.includes('not found') || msg.includes('not confirmed') || msg.includes('try again');
+          if (!retryable || i === attempts - 1) throw e;
+          await sleep(900 + i * 600);
+        }
+      }
+
+      setStepperStep(4);
+      if (verifySuccessLink && verifyRes?.explorer_url) {
+        verifySuccessLink.href = verifyRes.explorer_url;
+      } else if (verifySuccessLink) {
+        verifySuccessLink.href = explorerTxUrl(signature);
+      }
+      if (verifyStepper) verifyStepper.classList.add('hidden');
+      if (verifySuccess) verifySuccess.classList.remove('hidden');
+
+      cardEl.classList.remove('bn-tile-loading');
+      cardEl.classList.add('bn-tile-done', 'bn-tile-flip');
+      cardEl.querySelector('.bn-tile-saved-stamp')?.classList.add('bn-stamp-pop');
+      fireConfetti();
+
+      state = await loadState();
+      setWalletShort();
+      renderDashboard();
+      updateModalStatusPill();
+      renderTilesInModal();
+      setBoxState('ready');
+    } catch (e) {
+      const msg = e.message || 'Verified save failed';
+      setBoxState('error', { tileId: tile.id, message: msg });
+      cardEl.classList.remove('bn-tile-loading');
+      cardEl.classList.add('bn-tile-shake');
+      setTimeout(() => cardEl.classList.remove('bn-tile-shake'), 500);
+      if (verifyStepper) verifyStepper.classList.add('hidden');
+      showError(msg, { showBuySol: msg.toLowerCase().includes('insufficient sol') });
+      tilesGrid.querySelectorAll('.bn-tile-box').forEach((el) => {
+        el.disabled = el.classList.contains('bn-tile-done');
+      });
+      setBoxState('ready');
+    } finally {
+      if (realismToggle) realismToggle.disabled = false;
+      syncRealismModeUI();
     }
   }
 
@@ -640,6 +885,7 @@ export async function initDashboard() {
       hideSkeleton();
       solPrice = null;
       showPriceError(true);
+      showError(e.message?.includes('price') ? e.message : 'Could not load SOL price. Tiles disabled.');
       if (tilesGrid) {
         tilesGrid.classList.add('hidden');
         tilesGrid.innerHTML = '';
@@ -656,6 +902,8 @@ export async function initDashboard() {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     modal.setAttribute('aria-hidden', 'false');
+    hideError();
+    hideVerifiedUI();
 
     const btnImg = document.getElementById('wooden-chest-img');
     const closedSrc = boxChestImg?.dataset?.srcClosed || btnImg?.dataset?.srcClosed || 'assets/images/chest_closed.png';
@@ -685,6 +933,7 @@ export async function initDashboard() {
       }
       setBoxState('ready');
       updateModalStatusPill();
+      syncRealismModeUI();
       // Pick random recommended tile (remaining only)
       const remaining = (state?.tiles || []).filter((t) => !t.is_completed);
       recommendedTileId = remaining.length ? remaining[Math.floor(Math.random() * remaining.length)].id : null;
@@ -697,6 +946,8 @@ export async function initDashboard() {
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
     showPriceError(false);
+    hideError();
+    hideVerifiedUI();
     setBoxState('idle');
   }
 
@@ -727,5 +978,38 @@ export async function initDashboard() {
     renderDashboard();
   } catch (e) {
     if (e.message && e.message.includes('Not logged in')) window.location.href = 'index.php';
+  }
+
+  if (modalTryAgain) {
+    modalTryAgain.addEventListener('click', () => {
+      hideError();
+      if (!lastFailedTileId) return;
+      const tile = (state?.tiles || []).find((t) => t.id === lastFailedTileId);
+      const el = tilesGrid?.querySelector(`[data-tile-id="${lastFailedTileId}"]`);
+      if (tile && el && !tile.is_completed) handleTileClick(tile, el);
+    });
+  }
+
+  if (realismToggle) {
+    realismToggle.addEventListener('change', async () => {
+      if (!state?.challenge) return;
+      if (getBoxState().state === 'tx_pending') return;
+      const enabled = realismToggle.checked;
+      realismToggle.disabled = true;
+      try {
+        const res = await api('/toggle_realism_mode.php', {
+          method: 'POST',
+          body: JSON.stringify({ enabled }),
+        });
+        state.challenge.realism_mode = res.realism_mode ? 1 : 0;
+        syncRealismModeUI();
+        renderTilesInModal();
+      } catch (e) {
+        realismToggle.checked = !enabled;
+        showError(e.message || 'Could not toggle Verified Mode');
+      } finally {
+        realismToggle.disabled = false;
+      }
+    });
   }
 }

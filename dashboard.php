@@ -16,8 +16,11 @@ $rpcUrl = $config['SOLANA_RPC_URL'] ?? 'https://api.mainnet-beta.solana.com';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= htmlspecialchars($pageTitle) ?></title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Solana web3 (for Verified Mode transfers). Safe as global `solanaWeb3`. -->
+  <script src="https://unpkg.com/@solana/web3.js@1.95.2/lib/index.iife.min.js"></script>
   <script>
     window.BOOKNOY_RPC = <?= json_encode($rpcUrl) ?>;
+    window.BOOKNOY_EXPLORER = <?= json_encode($config['SOLANA_EXPLORER_BASE_URL'] ?? 'https://explorer.solana.com/tx/') ?>;
     tailwind.config = {
       theme: { extend: {
         fontFamily: { sans: ['Outfit', 'system-ui', 'sans-serif'] },
@@ -121,6 +124,23 @@ $rpcUrl = $config['SOLANA_RPC_URL'] ?? 'https://api.mainnet-beta.solana.com';
       <a id="savings-reality-cta" href="https://phantom.app/ul/v1/fungible" target="_blank" rel="noopener noreferrer" class="inline-block mt-2 text-sm font-semibold text-brand-forest hover:underline">Buy SOL in Phantom →</a>
     </div>
 
+    <!-- Enter Arena CTA -->
+    <section class="mb-6">
+      <a
+        id="enter-arena-btn"
+        href="arena.php"
+        class="w-full bn-btn-primary flex items-center justify-center gap-2 py-3 text-base no-underline"
+      >
+        <span class="inline-flex h-5 w-5 rounded-full bg-brand-forest text-ui-cream items-center justify-center text-xs font-bold shadow-sm">
+          VS
+        </span>
+        <span>Enter Arena</span>
+      </a>
+      <p class="mt-1 text-[11px] text-ui-ink/60 text-center">
+        Step into the Wooden Box arena and take on today’s savings tile.
+      </p>
+    </section>
+
     <!-- Lesson of the day – scroll card -->
     <section class="bn-scroll-card mb-6">
       <h2 class="font-semibold text-brand-forest mb-2">Lesson of the day</h2>
@@ -149,6 +169,7 @@ $rpcUrl = $config['SOLANA_RPC_URL'] ?? 'https://api.mainnet-beta.solana.com';
         <div class="flex items-center gap-2 flex-wrap">
           <h2 id="wooden-box-title" class="font-bold text-ui-cream">Wooden Box</h2>
           <span id="modal-status-pill" class="bn-status-pill text-ui-cream border-ui-cream/40 bg-brand-night/40">Stage 1 · $0 / $0</span>
+            <span id="realism-verified-badge" class="hidden bn-verified-badge">Verified</span>
         </div>
         <button id="close-wooden-box" type="button" class="text-ui-cream hover:opacity-80 text-2xl leading-none transition active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-cream rounded p-1" aria-label="Close">&times;</button>
       </div>
@@ -164,9 +185,43 @@ $rpcUrl = $config['SOLANA_RPC_URL'] ?? 'https://api.mainnet-beta.solana.com';
         <span id="price-updated" class="text-xs text-ui-ink/60" title="Est. SOL updates with market price.">—</span>
       </div>
 
+      <!-- Finance Realism Mode toggle -->
+      <div id="realism-toggle-row" class="flex-shrink-0 px-4 py-3 bg-ui-card border-b border-ui-border flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-ui-ink">Verified Mode</p>
+          <p class="text-xs text-ui-ink/60" id="realism-toggle-help" title="When ON, tiles only complete after an on-chain SOL transfer to your Savings Address.">
+            Requires proof of SOL transfer to your Savings Address.
+          </p>
+        </div>
+        <label class="bn-switch">
+          <input id="realism-toggle" type="checkbox" />
+          <span class="bn-switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+
       <!-- Error banner (price unavailable) -->
       <div id="modal-price-error" class="hidden flex-shrink-0 mx-4 mt-2 p-3 rounded-lg bg-red-100 border border-red-300 text-red-800 text-sm" role="alert">
-        Could not load SOL price. Tiles are disabled. Check your connection and try again.
+        <p id="modal-error-text">Something went wrong. Try again.</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button id="modal-try-again" type="button" class="bn-btn-secondary px-3 py-1.5 text-xs">Try again</button>
+          <a id="modal-buy-sol-in-modal" href="https://phantom.app/ul/v1/fungible" target="_blank" rel="noopener noreferrer" class="hidden bn-btn-primary px-3 py-1.5 text-xs">Buy SOL in Phantom</a>
+        </div>
+      </div>
+
+      <!-- Verified flow: stepper + success -->
+      <div id="verify-stepper" class="hidden flex-shrink-0 mx-4 mt-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-ui-ink text-sm">
+        <p id="verify-stepper-title" class="font-semibold text-brand-forest mb-2">Saving (Verified)…</p>
+        <ol class="bn-stepper" aria-label="Verified save progress">
+          <li id="step-1" class="bn-step">Preparing transaction…</li>
+          <li id="step-2" class="bn-step">Approve in Phantom…</li>
+          <li id="step-3" class="bn-step">Confirming on-chain…</li>
+          <li id="step-4" class="bn-step">Saved! Tile completed.</li>
+        </ol>
+      </div>
+      <div id="verify-success" class="hidden flex-shrink-0 mx-4 mt-2 p-3 rounded-lg bg-lime-50 border border-lime-200 text-ui-ink text-sm">
+        <p class="font-semibold text-brand-forest">Saved (Verified)!</p>
+        <p class="text-xs text-ui-ink/70 mt-1">Your transfer is confirmed on-chain.</p>
+        <a id="verify-success-link" href="#" target="_blank" rel="noopener" class="bn-link text-xs mt-2 inline-block">View transaction →</a>
       </div>
 
       <!-- Tiles area: scrollable -->

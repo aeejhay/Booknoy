@@ -1,4 +1,5 @@
 # Local config with secrets – never commit
+config/config.php
 config/config.local.php
 .env
 .env.local
@@ -20,6 +21,8 @@ Thumbs.db
 *.log
 /tmp/
 /temp/
+
+sql/
 
 # Optional: uncomment if you add Node tooling later
 # node_modules/

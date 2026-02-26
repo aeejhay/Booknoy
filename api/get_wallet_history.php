@@ -47,7 +47,14 @@ if ($res && !isset($res['error'])) {
 
 $activities = [];
 try {
-    $stmt = $pdo->prepare('SELECT tile_id, usd_value, action, created_at_utc FROM tile_activity_log WHERE user_id = ? ORDER BY created_at_utc DESC LIMIT 30');
+    $stmt = $pdo->prepare('
+        SELECT l.tile_id, l.usd_value, l.action, l.created_at_utc, t.tx_signature, t.sol_amount
+        FROM tile_activity_log l
+        LEFT JOIN tiles t ON t.id = l.tile_id
+        WHERE l.user_id = ?
+        ORDER BY l.created_at_utc DESC
+        LIMIT 30
+    ');
     $stmt->execute([$userId]);
     while ($row = $stmt->fetch()) {
         $activities[] = [
@@ -55,6 +62,8 @@ try {
             'tile_id' => (int) $row['tile_id'],
             'usd_value' => (int) $row['usd_value'],
             'created_at_utc' => $row['created_at_utc'],
+            'tx_signature' => $row['tx_signature'] ?? null,
+            'sol_amount' => isset($row['sol_amount']) ? (float) $row['sol_amount'] : null,
         ];
     }
 } catch (Throwable $e) {

@@ -18,7 +18,7 @@ $config = require __DIR__ . '/../config/config.php';
 
 $userId = (int) $_SESSION['user_id'];
 
-$stmt = $pdo->prepare('SELECT id, track, usd_goal, savings_address, status FROM challenges WHERE user_id = ? AND status = ? ORDER BY id DESC LIMIT 1');
+$stmt = $pdo->prepare('SELECT id, track, usd_goal, savings_address, realism_mode, status FROM challenges WHERE user_id = ? AND status = ? ORDER BY id DESC LIMIT 1');
 $stmt->execute([$userId, 'active']);
 $challenge = $stmt->fetch();
 
@@ -78,6 +78,7 @@ echo json_encode([
         'track' => (int) $challenge['track'],
         'usd_goal' => $usdGoal,
         'savings_address' => $challenge['savings_address'],
+        'realism_mode' => (int) ($challenge['realism_mode'] ?? 0),
         'status' => $challenge['status'],
     ],
     'tiles' => array_map(function ($t) {
@@ -87,6 +88,7 @@ echo json_encode([
             'is_completed' => (int) $t['is_completed'] === 1,
             'completed_at_utc' => $t['completed_at_utc'],
             'tx_signature' => $t['tx_signature'],
+            'is_verified' => !empty($t['tx_signature']),
             'sol_amount' => $t['sol_amount'] ? (float) $t['sol_amount'] : null,
             'sol_usd_price' => $t['sol_usd_price'] ? (float) $t['sol_usd_price'] : null,
         ];

@@ -4,6 +4,7 @@
 SET FOREIGN_KEY_CHECKS = 0;
 
 TRUNCATE TABLE lesson_unlocks;
+TRUNCATE TABLE tile_activity_log;
 TRUNCATE TABLE tiles;
 TRUNCATE TABLE challenges;
 TRUNCATE TABLE users;
